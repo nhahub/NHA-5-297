@@ -1,0 +1,1156 @@
+{
+  "name": "ByteSolv ITSM - WF1 Telegram Intake & Company Verification",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "4732daed-4b8f-4fdd-94f8-fe8bbdbf7445",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        176
+      ],
+      "webhookId": "dfe7bebf-e932-417d-a5f1-e76dc920401d",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accept text messages only and normalize Telegram fields.\nconst msg = $json.message ?? $json.edited_message ?? {};\nconst chatId = msg.chat?.id;\nconst text = typeof msg.text === 'string' ? msg.text.trim() : '';\nif (!chatId || !text) return [];\nreturn [{json:{\n  chat_id: String(chatId),\n  text,\n  message_id: msg.message_id ?? null,\n  telegram_user_id: msg.from?.id ? String(msg.from.id) : '',\n  username: msg.from?.username ?? '',\n  first_name: msg.from?.first_name ?? '',\n  received_at: new Date((msg.date ?? Math.floor(Date.now()/1000))*1000).toISOString()\n}}];"
+      },
+      "id": "8ce19bac-d12f-4d09-95c8-53d84fa4463d",
+      "name": "Normalize Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "CompanySessions",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telegram_chat_id",
+              "keyValue": "={{ $json.chat_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "407905ac-b61b-4b0d-9cbe-9eecb9a2d89d",
+      "name": "Get Company Session",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        176
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "db824898-3e86-4657-b6da-f9f1fb7c072a",
+              "leftValue": "={{ $json.telegram_chat_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8c23c037-4ad3-4eaa-abf0-954a11b13c9f",
+      "name": "Session Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        672,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Companies",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "company_id",
+              "keyValue": "={{ $('Get Company Session').first().json.company_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "ba06abeb-8984-4382-bf83-ce0e66050fbc",
+      "name": "Get Company For Existing Session",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        -16
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1df611c3-c67a-4283-a94c-a0764c969d63",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "active",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f9159646-7c67-422e-9c52-90a2505215b7",
+      "name": "Existing Company Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "حالة اشتراك الشركة غير نشطة حاليًا، لذلك لا يمكن فتح طلب دعم جديد من خلال البوت. يرجى التواصل مع مسؤول الشركة أو ByteSolv.",
+        "additionalFields": {}
+      },
+      "id": "4a0846c7-0cd2-4851-912c-4761713a9c28",
+      "name": "Send Inactive Existing Session",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        176
+      ],
+      "webhookId": "210ace80-02da-4d60-ba80-27329485c04c",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4cef23cf-1537-47e9-b15a-6ad15185c1bc",
+              "leftValue": "={{ $('Normalize Message').first().json.text.toLowerCase() }}",
+              "rightValue": "/start",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f0b1d318-0b51-4f5f-bce9-a35a9104e183",
+      "name": "Existing User Sent /start?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1344,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "أهلاً بحضرتك من جديد في ByteSolv IT Support. اكتب المشكلة أو طلب الدعم الفني وسنبدأ تسجيل البلاغ.",
+        "additionalFields": {}
+      },
+      "id": "c4ba8a31-e8d1-4050-aa73-8cd0b1702e7d",
+      "name": "Send Welcome Back",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        -208
+      ],
+      "webhookId": "4464f5c5-2995-41ab-a97e-7094a38d56ab",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $('Normalize Message').first().json;\nconst session = $('Get Company Session').first().json;\nconst now = new Date();\nconst stamp = now.toISOString().replace(/[-:TZ.]/g,'').slice(0,14);\nconst suffix = Math.random().toString(36).slice(2,6).toUpperCase();\nconst ticketId = `BS-${stamp}-${suffix}`;\nreturn [{json:{\n  ticket_id: ticketId,\n  company_id: session.company_id,\n  telegram_chat_id: msg.chat_id,\n  description: msg.text,\n  category: 'Unclassified',\n  subcategory: '',\n  priority: 'Normal',\n  severity: 'Low',\n  status: 'New',\n  created_at: now.toISOString(),\n  first_response_at: now.toISOString(),\n  resolution_type: '',\n  assigned_engineer: '',\n  resolution_notes: '',\n  customer_satisfied: false,\n  sla_response_status: 'Pending',\n  sla_resolution_status: 'Pending',\n  ai_classification: 'Pending WF2',\n  ai_confidence: 0,\n  ai_resolution_attempted: false,\n  ai_resolution_result: 'Not started',\n  knowledge_id: ''\n}}];"
+      },
+      "id": "7fb4dba3-9bc2-4691-9ff5-8f9b7f30c67f",
+      "name": "Prepare Ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "Tickets",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7010124f-0695-4224-ba82-d4b3469dbfa9",
+      "name": "Insert Ticket",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('Prepare Ticket').first().json;\nreturn [{json:{\n  event_id: `EV-${Date.now()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`,\n  ticket_id: t.ticket_id,\n  company_id: t.company_id,\n  event_type: 'TICKET_CREATED',\n  old_value: '',\n  new_value: 'New',\n  event_description: 'تم إنشاء البلاغ من خلال Telegram Bot',\n  performed_by: 'Customer via Telegram',\n  event_timestamp: new Date().toISOString()\n}}];"
+      },
+      "id": "9a7b372e-21ac-4ed1-9052-f29f5ce568c8",
+      "name": "Prepare Ticket Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "TicketEvents",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "company_id",
+              "displayName": "company_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "old_value",
+              "displayName": "old_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "new_value",
+              "displayName": "new_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_description",
+              "displayName": "event_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "performed_by",
+              "displayName": "performed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_timestamp",
+              "displayName": "event_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7332e47c-5b9b-4773-8837-83e5053b1d3c",
+      "name": "Insert Ticket Event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2688,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "={{ 'تم تسجيل طلب الدعم الفني بنجاح.\\nرقم البلاغ: ' + $('Prepare Ticket').first().json.ticket_id + '\\nفريق ByteSolv سيتابع مع حضرتك. سنبدأ الآن فحص المشكلة.' }}",
+        "additionalFields": {}
+      },
+      "id": "1f46aa7a-770a-4ced-94dd-45c4e2268ad5",
+      "name": "Send Ticket Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2912,
+        80
+      ],
+      "webhookId": "058a7b05-6748-4aed-b8e3-162af8b79cb0",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "52cee99c-8bde-4738-9247-3929cf06006c",
+              "leftValue": "={{ $('Normalize Message').first().json.text.toLowerCase() }}",
+              "rightValue": "/start",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6228686d-2561-4303-ac52-86cd28480df7",
+      "name": "New User Sent /start?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "أهلاً بحضرتك، نورت ByteSolv IT Support. من فضلك ابعت كود الشركة المخصص لكم للتحقق من الاشتراك وتفعيل الدعم الفني. لا ترسل أي كلمة مرور أو رمز تحقق شخصي.",
+        "additionalFields": {}
+      },
+      "id": "d7861f43-5384-4c77-b380-d98f94aaa83d",
+      "name": "Ask For Company Code",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        272
+      ],
+      "webhookId": "951058b8-d22c-4af3-8341-1e07f76b133b",
+      "alwaysOutputData": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Companies",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "access_code",
+              "keyValue": "={{ $('Normalize Message').first().json.text }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "41d64f64-c7ed-44c8-9ac4-dc2d1ed4878f",
+      "name": "Find Company By Access Code",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        464
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "66ce2f92-6b71-4f19-8f33-e6bc3e6a81ea",
+              "leftValue": "={{ $json.company_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "600f67b8-e5be-4fd3-8398-97986bfba265",
+      "name": "Company Code Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1344,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bec1dcd5-08b8-4e6a-aedd-ae271bc54260",
+              "leftValue": "={{ $('Find Company By Access Code').first().json.status }}",
+              "rightValue": "active",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "843f0d9c-6d10-4e1b-82cf-ee68af62543d",
+      "name": "Company Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1568,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const company = $('Find Company By Access Code').first().json;\nconst msg = $('Normalize Message').first().json;\nreturn [{json:{\n  telegram_chat_id: msg.chat_id,\n  company_id: company.company_id,\n  verified_at: new Date().toISOString(),\n  status: 'verified'\n}}];"
+      },
+      "id": "f79e4628-d77d-4cae-829f-91471dd8da52",
+      "name": "Prepare Company Session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "CompanySessions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "62bc7015-b06b-4d2b-a96e-f65dcac7ea2a",
+      "name": "Save Company Session",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "={{ 'تم التحقق من كود الشركة بنجاح، وأهلاً بكم في ByteSolv IT Support.\\nالشركة: ' + $('Find Company By Access Code').first().json.company_name + '\\nمن فضلك اكتب المشكلة أو طلب الدعم الفني في رسالة جديدة.' }}",
+        "additionalFields": {}
+      },
+      "id": "93c4f630-16b8-4e14-a1f4-ec45724dc64e",
+      "name": "Send Verification Success",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        272
+      ],
+      "webhookId": "13f14713-f6b2-42ff-b3fc-484a36ecb681",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "كود الشركة غير صحيح. من فضلك راجع الكود مع مسؤول شركتكم وحاول مرة أخرى. إذا استمرت المشكلة تواصلوا مع ByteSolv.",
+        "additionalFields": {}
+      },
+      "id": "31aac48a-ea74-4385-a4f9-e6268ab7bf5e",
+      "name": "Send Invalid Code",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        560
+      ],
+      "webhookId": "c870cb59-7406-4745-be39-605bd9ad2e1f",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Message').first().json.chat_id }}",
+        "text": "تم التعرف على كود الشركة، لكن حالة الاشتراك لا تسمح حاليًا بفتح طلب دعم من خلال البوت. من فضلك تواصل مع مسؤول شركتكم أو ByteSolv.",
+        "additionalFields": {}
+      },
+      "id": "e71847db-13bb-471c-a3c6-aa834015586e",
+      "name": "Send Inactive Company",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        464
+      ],
+      "webhookId": "22a4b9cb-3891-4c06-93fd-1812ef8108bc",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "cTvuL1aqDaKlLe73",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3360,
+        80
+      ],
+      "id": "1fa50cb0-6aaf-4392-9e8d-65bdb29b1530",
+      "name": "Call 'ByteSolv WF2 - AI First-Level Support'",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst ticket = $('Prepare Ticket').first().json;\nconst msg = $('Normalize Message').first().json;\n\nconst payload = {\n  ticket_id: String(ticket.ticket_id ?? ''),\n  company_id: String(ticket.company_id ?? ''),\n  chat_id: String(msg.chat_id ?? ticket.telegram_chat_id ?? ''),\n  telegram_chat_id: String(ticket.telegram_chat_id ?? msg.chat_id ?? ''),\n  description: String(ticket.description ?? msg.text ?? '')\n};\n\nconst missing = Object.entries(payload)\n  .filter(([key, value]) => !value && key !== 'telegram_chat_id')\n  .map(([key]) => key);\n\nif (missing.length) {\n  throw new Error(`Missing WF2 fields: ${missing.join(', ')}`);\n}\n\nreturn [{ json: payload }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        80
+      ],
+      "id": "3b0ab6cb-dd28-4e7a-89cf-b4b803d03f1f",
+      "name": "Prepare WF2 Payload"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ohBShCKCvSXL41Fb",
+          "mode": "list",
+          "cachedResultName": "SupportConversationState",
+          "cachedResultUrl": "/projects/XIHVlNEQo0XClFL8/datatables/ohBShCKCvSXL41Fb"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telegram_chat_id",
+              "keyValue": "={{ $('Normalize Message').first().json.chat_id }}"
+            },
+            {
+              "keyName": "state",
+              "keyValue": "diagnosing"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        -16
+      ],
+      "id": "47eeca22-edab-451a-b5fa-823d775b2a73",
+      "name": "Get row(s)",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "44ac2a2e-85fd-474a-a791-fd8bf76b1295",
+              "leftValue": "={{ $json.ticket_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        -16
+      ],
+      "id": "32acedf5-912c-4f7a-9c00-c3c9ed6b62bb",
+      "name": "Active Conversation Exists?"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst state = $input.first()?.json ?? {};\nconst msg = $('Normalize Message').first().json;\n\nconst payload = {\n  ticket_id: String(state.ticket_id ?? ''),\n  company_id: String(state.company_id ?? ''),\n  chat_id: String(msg.chat_id ?? state.telegram_chat_id ?? ''),\n  telegram_chat_id: String(\n    msg.chat_id ?? state.telegram_chat_id ?? ''\n  ),\n  description: String(msg.text ?? ''),\n  message_text: String(msg.text ?? ''),\n  mode: 'continue'\n};\n\nconst missing = Object.entries(payload)\n  .filter(([key, value]) =>\n    !value && key !== 'telegram_chat_id'\n  )\n  .map(([key]) => key);\n\nif (missing.length) {\n  throw new Error(\n    `Missing continuation fields: ${missing.join(', ')}`\n  );\n}\n\nreturn [{ json: payload }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -112
+      ],
+      "id": "35cb921f-3c10-44a2-999e-8c29a1958226",
+      "name": "Prepare WF2 Continue Payload"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "cTvuL1aqDaKlLe73",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/cTvuL1aqDaKlLe73",
+          "cachedResultName": "ByteSolv WF2 - RAG Embedding Diagnostic Support"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2240,
+        -112
+      ],
+      "id": "830926ae-964d-4d16-a49e-22f9a97ed6a4",
+      "name": "Call 'ByteSolv WF2 - RAG Embedding Diagnostic Support'"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Message": {
+      "main": [
+        [
+          {
+            "node": "Get Company Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Company Session": {
+      "main": [
+        [
+          {
+            "node": "Session Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Session Found?": {
+      "main": [
+        [
+          {
+            "node": "Get Company For Existing Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "New User Sent /start?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Company For Existing Session": {
+      "main": [
+        [
+          {
+            "node": "Existing Company Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing Company Active?": {
+      "main": [
+        [
+          {
+            "node": "Existing User Sent /start?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Inactive Existing Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing User Sent /start?": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Back",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Ticket": {
+      "main": [
+        [
+          {
+            "node": "Insert Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Ticket": {
+      "main": [
+        [
+          {
+            "node": "Prepare Ticket Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Ticket Event": {
+      "main": [
+        [
+          {
+            "node": "Insert Ticket Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Ticket Event": {
+      "main": [
+        [
+          {
+            "node": "Send Ticket Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New User Sent /start?": {
+      "main": [
+        [
+          {
+            "node": "Ask For Company Code",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Company By Access Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Company By Access Code": {
+      "main": [
+        [
+          {
+            "node": "Company Code Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Code Found?": {
+      "main": [
+        [
+          {
+            "node": "Company Active?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Invalid Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Active?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Company Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Inactive Company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Company Session": {
+      "main": [
+        [
+          {
+            "node": "Save Company Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Company Session": {
+      "main": [
+        [
+          {
+            "node": "Send Verification Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Ticket Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Prepare WF2 Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WF2 Payload": {
+      "main": [
+        [
+          {
+            "node": "Call 'ByteSolv WF2 - AI First-Level Support'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "Active Conversation Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Active Conversation Exists?": {
+      "main": [
+        [
+          {
+            "node": "Prepare WF2 Continue Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WF2 Continue Payload": {
+      "main": [
+        [
+          {
+            "node": "Call 'ByteSolv WF2 - RAG Embedding Diagnostic Support'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "9812f255-98e5-49ad-b138-271fd0f1c311",
+  "meta": {
+    "instanceId": "babe9fd0ca116e0f94efab36fdc53f207b26d580e6f459cb77257aedf816c9aa"
+  },
+  "nodeGroups": [],
+  "id": "vaUKzYkT4afgaSoI",
+  "tags": []
+}
