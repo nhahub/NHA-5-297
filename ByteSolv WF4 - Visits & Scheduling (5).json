@@ -1,0 +1,868 @@
+{
+  "name": "ByteSolv WF4 - Visits & Scheduling",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "eb40adbc-fc0c-4776-9886-e0b77f61eb04",
+      "name": "WF4 Trigger - From WF3",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json || {};\n\nconst ticket_id = String(input.ticket_id || '').trim();\nconst company_id = String(input.company_id || '').trim();\nconst chat_id = String(input.chat_id || input.telegram_chat_id || '').trim();\nconst description = String(input.description || input.issue_summary || input.text || '').trim();\nconst requested_date = String(input.requested_date || '').trim();\nconst preferred_time_window = String(input.preferred_time_window || 'Anytime (9 AM - 5 PM)').trim();\nconst visit_type = String(input.visit_type || 'Corrective').trim(); // Corrective | Periodic\nconst priority = String(input.priority || 'Normal').trim();\nconst requested_by = String(input.requested_by || input.sender_name || 'Company Employee').trim();\nconst coordinator_chat_id = String(input.coordinator_chat_id || '').trim();\nconst engineer_email = String(input.engineer_email || '').trim().toLowerCase();\nconst assigned_engineer = String(input.assigned_engineer || '').trim();\n\nif (!ticket_id || !company_id || !chat_id || !engineer_email || !assigned_engineer) {\n  throw new Error('Missing required fields: ticket_id, company_id, chat_id, engineer_email, or assigned_engineer');\n}\n\nconst now = new Date();\nconst current_period = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;\n\nreturn [{\n  json: {\n    ticket_id,\n    company_id,\n    chat_id,\n    description,\n    requested_date: requested_date || now.toISOString().split('T')[0],\n    preferred_time_window,\n    visit_type,\n    priority,\n    requested_by,\n    coordinator_chat_id,\n    engineer_email,\n    assigned_engineer,\n    current_period,\n    received_at: now.toISOString()\n  }\n}];"
+      },
+      "id": "e0c191ce-86bf-4d29-9973-d49a794120a6",
+      "name": "Normalize Visit Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Companies",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "company_id",
+              "keyValue": "={{ $json.company_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "1f685a85-9b17-4fe5-b716-25198dfee569",
+      "name": "Get Company Contract Info",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        208,
+        -464
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "13777c44-13d3-4f9a-9f0a-a3d3cf0a2724",
+              "leftValue": "={{ ($json.status || '').toLowerCase() }}",
+              "rightValue": "active",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8fdcc476-380b-4741-9ea8-134d8d268954",
+      "name": "Company Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        432,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Visit Request').item.json.chat_id }}",
+        "text": "=عذراً، لا يمكن جدولة زيارة ميدانية للتذكرة رقم ({{ $('Normalize Visit Request').item.json.ticket_id }}) لأن اشتراك الشركة غير نشط حالياً. يرجى التواصل مع إدارة ByteSolv لتجديد الاشتراك.",
+        "additionalFields": {}
+      },
+      "id": "d951eb97-d6a7-47d9-914b-d7b552a85c4e",
+      "name": "Send Inactive Company Notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        -256
+      ],
+      "webhookId": "28a2f141-0979-411f-bd42-d8fae9d956d1",
+      "credentials": {
+        "telegramApi": {
+          "id": "xDVoZy2VYN9mZ4Fx",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "VisitRequests",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "company_id",
+              "keyValue": "={{ $('Normalize Visit Request').item.json.company_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "3648f8b5-d535-4099-ab33-a96176cca213",
+      "name": "Get Company Visits",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        656,
+        -464
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('Normalize Visit Request').first().json;\nconst company = $('Get Company Contract Info').first().json || {};\nconst allVisits = $input.all().map(i => i.json).filter(v => v && (v.visit_request_id || v.visit_id));\n\nconst monthly_quota = Number(company.monthly_visits_quota ?? company.contract_visits_limit ?? 2);\nconst current_period = req.current_period; // YYYY-MM\n\nconst periodVisits = allVisits.filter(v => {\n  const dateStr = String(v.scheduled_date || v.preferred_date || v.requested_at || v.created_at || '');\n  const vPeriod = String(v.billing_period || dateStr.slice(0, 7));\n  const vStatus = String(v.status || '').toLowerCase();\n  return vPeriod === current_period && vStatus !== 'cancelled' && vStatus !== 'rejected';\n});\n\nconst used_visits = periodVisits.length;\nconst remaining_visits = Math.max(0, monthly_quota - used_visits);\nconst within_quota = remaining_visits > 0;\n\nconst now = new Date();\nconst rand = Math.floor(1000 + Math.random() * 9000);\nconst dateCompact = now.toISOString().slice(0, 10).replace(/-/g, '');\nconst visit_request_id = `VREQ-${dateCompact}-${rand}`;\n\nreturn [{\n  json: {\n    visit_request_id,\n    company_id: req.company_id,\n    ticket_id: req.ticket_id,\n    request_type: req.visit_type === 'Periodic' ? 'Periodic' : 'On-Demand',\n    reason: req.description,\n    requested_at: now.toISOString().replace('T', ' ').slice(0, 16),\n    preferred_date: req.requested_date,\n    assigned_engineer: 'Unassigned',\n    status: within_quota ? 'Pending_Scheduling' : 'Pending_Extra_Approval',\n    office_notified_at: now.toISOString().replace('T', ' ').slice(0, 16),\n    notification_email: company.report_email || '',\n    visit_id: visit_request_id,\n    company_name: company.company_name || req.company_id,\n    chat_id: req.chat_id,\n    coordinator_chat_id: company.coordinator_chat_id || req.coordinator_chat_id,\n    description: req.description,\n    visit_type: req.visit_type,\n    priority: req.priority,\n    requested_date: req.requested_date,\n    preferred_time_window: req.preferred_time_window,\n    billing_period: current_period,\n    monthly_quota,\n    used_visits,\n    remaining_visits_before: remaining_visits,\n    remaining_visits_after: within_quota ? remaining_visits - 1 : 0,\n    within_quota,\n    billing_type: within_quota ? 'Contract_Included' : 'Extra_Billable',\n    created_at: now.toISOString()\n  }\n}];"
+      },
+      "id": "838def5a-9b19-4816-8dd3-04481a3f02b8",
+      "name": "Evaluate Quota & Prepare Visit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "VisitRequests",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "visit_request_id": "={{ $json.visit_request_id }}",
+            "company_id": "={{ $json.company_id }}",
+            "ticket_id": "={{ $json.ticket_id }}",
+            "request_type": "={{ $json.request_type }}",
+            "reason": "={{ $json.reason }}",
+            "assigned_engineer": "={{ $json.assigned_engineer }}",
+            "status": "={{ $json.status }}",
+            "notification_email": "={{ $json.notification_email }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "visit_request_id",
+              "displayName": "visit_request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "company_id",
+              "displayName": "company_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "request_type",
+              "displayName": "request_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "requested_at",
+              "displayName": "requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "preferred_date",
+              "displayName": "preferred_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "scheduled_date",
+              "displayName": "scheduled_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "assigned_engineer",
+              "displayName": "assigned_engineer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "office_notified_at",
+              "displayName": "office_notified_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "notification_email",
+              "displayName": "notification_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "f3f0e04f-69ed-4f57-9c65-cb22778e89d7",
+      "name": "Insert Visit Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Tickets",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "ticket_id",
+              "keyValue": "={{ $('Evaluate Quota & Prepare Visit').item.json.ticket_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Evaluate Quota & Prepare Visit').item.json.within_quota ? 'Visit_Requested' : 'Visit_Pending_Approval' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "company_id",
+              "displayName": "company_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "telegram_chat_id",
+              "displayName": "telegram_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ai_classification",
+              "displayName": "ai_classification",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ai_resolution_attempted",
+              "displayName": "ai_resolution_attempted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "ai_resolution_result",
+              "displayName": "ai_resolution_result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "knowledge_id",
+              "displayName": "knowledge_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "visit_id",
+              "displayName": "visit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ae5cc7cf-4b14-41b5-b418-8c9f5c16e41e",
+      "name": "Update Ticket - Visit Requested",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const visit = $('Evaluate Quota & Prepare Visit').first().json;\nconst now = new Date();\nconst rand = Math.floor(1000 + Math.random() * 9000);\nconst event_id = `EVT-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${rand}`;\n\nreturn [{\n  json: {\n    event_id,\n    ticket_id: visit.ticket_id,\n    company_id: visit.company_id,\n    event_type: visit.within_quota ? 'VISIT_REQUESTED' : 'EXTRA_VISIT_APPROVAL_REQUIRED',\n    actor: 'ByteSolv_WF4_Visits',\n    details: `Visit ${visit.visit_id} created (${visit.billing_type}). Period: ${visit.billing_period}. Used: ${visit.used_visits}/${visit.monthly_quota}.`,\n    created_at: now.toISOString()\n  }\n}];"
+      },
+      "id": "5d4ca639-2a68-4aa8-89f5-a9e6594defdf",
+      "name": "Prepare Visit Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "TicketEvents",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "ticket_id": "={{ $json.ticket_id }}",
+            "company_id": "={{ $json.company_id }}",
+            "event_type": "={{ $json.event_type }}",
+            "new_value": "Visit_Requested",
+            "event_description": "={{ $json.details }}",
+            "performed_by": "={{ $json.actor }}",
+            "event_timestamp": "={{ $json.created_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "company_id",
+              "displayName": "company_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "old_value",
+              "displayName": "old_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "new_value",
+              "displayName": "new_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_description",
+              "displayName": "event_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "performed_by",
+              "displayName": "performed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_timestamp",
+              "displayName": "event_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ae36d851-7567-4917-b5e0-d93f02c5d93b",
+      "name": "Insert Ticket Event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "nnUcMAUHaYK1bBfQ",
+          "mode": "list",
+          "cachedResultName": "Engineers",
+          "cachedResultUrl": "/projects/XIHVlNEQo0XClFL8/datatables/nnUcMAUHaYK1bBfQ"
+        },
+        "returnAll": true
+      },
+      "id": "bcc03ecf-c6b8-4ef1-8b09-413a43e0dd2a",
+      "name": "Get Engineers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        -464
+      ],
+      "alwaysOutputData": true,
+      "notes": "Uses the same Engineers Data Table already used by WF3."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst visit = $('Evaluate Quota & Prepare Visit').first().json;\nconst req = $('Normalize Visit Request').first().json;\nconst engineers = $input.all().map(x => x.json || {});\nconst targetEmail = String(req.engineer_email || '').trim().toLowerCase();\nconst targetName = String(req.assigned_engineer || '').trim().toLowerCase();\n\nconst engineer = engineers.find(e =>\n  String(e.email || '').trim().toLowerCase() === targetEmail &&\n  String(e.engineer_name || '').trim().toLowerCase() === targetName\n);\n\nif (!engineer) {\n  throw new Error('The assigned engineer was not found in the Engineers table. Check the table reference and engineer email/name.');\n}\n\nconst esc = (v) => String(v ?? '').replace(/[&<>\"]/g, c => ({\n  '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'\n}[c]));\n\nconst resultText = visit.within_quota\n  ? 'The company has an available visit within its contract quota.'\n  : 'The company has exceeded its included visit quota. This request is marked as extra billable / pending approval.';\n\nreturn [{\n  json: {\n    engineer_email: targetEmail,\n    email_subject: `Field Visit Request Result - ${visit.ticket_id}`,\n    email_body: `\n      <div style=\"font-family:Arial,sans-serif;line-height:1.6;color:#222;max-width:680px\">\n        <p>Hello ${esc(engineer.engineer_name || 'Engineer')},</p>\n        <p>The field visit request has been processed.</p>\n        <p><b>Ticket ID:</b> ${esc(visit.ticket_id)}<br>\n        <b>Visit Request ID:</b> ${esc(visit.visit_request_id)}<br>\n        <b>Company:</b> ${esc(visit.company_name || visit.company_id)}<br>\n        <b>Quota:</b> ${esc(visit.used_visits)}/${esc(visit.monthly_quota)}<br>\n        <b>Remaining visits before this request:</b> ${esc(visit.remaining_visits_before)}<br>\n        <b>Request status:</b> ${esc(visit.status)}</p>\n        <p>${resultText}</p>\n        <p>ByteSolv IT Support</p>\n      </div>`\n  }\n}];\n"
+      },
+      "id": "4e847701-9660-4caa-825d-4a8729704f49",
+      "name": "Prepare Engineer Visit Result Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2224,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.engineer_email }}",
+        "subject": "={{ $json.email_subject }}",
+        "message": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "id": "401069bd-c1b7-4783-ba18-f1b7e27d3fad",
+      "name": "Email Visit Result to Engineer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2448,
+        -464
+      ],
+      "alwaysOutputData": true,
+      "webhookId": "a210cb03-1107-40a7-8910-be6025906695",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "1e3LnGgW7wKiX6wO",
+          "name": "Gmail account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "WF4 Trigger - From WF3": [
+      {
+        "json": {
+          "ticket_id": "TKT-TEST-001",
+          "company_id": "CMP-TEST-001",
+          "chat_id": "123456789",
+          "description": "الطابعة الرئيسية لا تعمل وتحتاج فحص ميداني",
+          "visit_type": "Corrective",
+          "priority": "High",
+          "requested_date": "2026-11-28",
+          "preferred_time_window": "10 AM - 2 PM"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "WF4 Trigger - From WF3": {
+      "main": [
+        [
+          {
+            "node": "Normalize Visit Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Visit Request": {
+      "main": [
+        [
+          {
+            "node": "Get Company Contract Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Company Contract Info": {
+      "main": [
+        [
+          {
+            "node": "Company Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Active?": {
+      "main": [
+        [
+          {
+            "node": "Get Company Visits",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Inactive Company Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Company Visits": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Quota & Prepare Visit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Quota & Prepare Visit": {
+      "main": [
+        [
+          {
+            "node": "Insert Visit Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Visit Record": {
+      "main": [
+        [
+          {
+            "node": "Update Ticket - Visit Requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Ticket - Visit Requested": {
+      "main": [
+        [
+          {
+            "node": "Prepare Visit Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Visit Event": {
+      "main": [
+        [
+          {
+            "node": "Insert Ticket Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Ticket Event": {
+      "main": [
+        [
+          {
+            "node": "Get Engineers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Engineers": {
+      "main": [
+        [
+          {
+            "node": "Prepare Engineer Visit Result Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Engineer Visit Result Email": {
+      "main": [
+        [
+          {
+            "node": "Email Visit Result to Engineer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "c994771c-0dfd-4fb5-8838-0a216a3b62b8",
+  "meta": {
+    "instanceId": "babe9fd0ca116e0f94efab36fdc53f207b26d580e6f459cb77257aedf816c9aa"
+  },
+  "nodeGroups": [],
+  "id": "ntxhVkwpjmmGuTST",
+  "tags": []
+}
