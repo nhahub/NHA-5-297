@@ -1,0 +1,312 @@
+{
+  "name": "ByteSolv - Field Visit Button Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "bytesolv-field-visit-request",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "111572c6-462e-4705-91f2-00db2eb6f7df",
+      "name": "Field Visit Link - Open Confirmation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f09049ae-f45e-4470-9838-79fa5aaa6f96"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst q = $json.query || {};\nconst ticketId = String(q.ticket_id || '').trim();\nconst engineerEmail = String(q.engineer_email || '').trim();\nconst token = String(q.token || '').trim();\n\nif (!ticketId || !engineerEmail || !token) {\n  return [{json: {html: '<h2>Invalid or incomplete visit request link.</h2>'}}];\n}\n\nconst esc = (v) => String(v).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\nconst action = 'https://techzone.rooyai.com/webhook/bytesolv-field-visit-request';\nconst html = `<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Confirm Field Visit</title></head>\n<body style=\"font-family:Arial,sans-serif;background:#f3f6fb;padding:32px\">\n<div style=\"max-width:520px;margin:40px auto;background:#fff;padding:28px;border-radius:12px;box-shadow:0 4px 18px #0001\">\n<h2 style=\"color:#123b72\">ByteSolv - Field Visit Request</h2>\n<p>You are requesting a field visit for ticket <b>${esc(ticketId)}</b>.</p>\n<p>Assigned engineer: <b>${esc(engineerEmail)}</b></p>\n<p>Press the button below to confirm. No visit request is created until you confirm.</p>\n<form method=\"POST\" action=\"${action}\">\n<input type=\"hidden\" name=\"ticket_id\" value=\"${esc(ticketId)}\">\n<input type=\"hidden\" name=\"engineer_email\" value=\"${esc(engineerEmail)}\">\n<input type=\"hidden\" name=\"token\" value=\"${esc(token)}\">\n<button type=\"submit\" style=\"background:#1769aa;color:white;border:0;padding:13px 22px;border-radius:7px;font-size:16px;font-weight:bold;cursor:pointer\">Confirm Field Visit Request</button>\n</form></div></body></html>`;\nreturn [{json: {html}}];\n"
+      },
+      "id": "7c0e4525-64e7-49b2-959f-f80b95abe1e7",
+      "name": "Build Visit Confirmation Page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "21908e5c-5e4a-4d41-bf22-ab95ccf47fb3",
+      "name": "Show Confirmation Page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bytesolv-field-visit-request",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a8a72aae-499e-4155-b233-8b60006064e9",
+      "name": "Field Visit Link - Confirm Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        352
+      ],
+      "webhookId": "a6ce40b1-f361-4705-b2d5-5628ea32d602"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = $json.body || {};\nconst ticket_id = String(body.ticket_id || '').trim();\nconst engineer_email = String(body.engineer_email || '').trim().toLowerCase();\nconst token = String(body.token || '').trim();\nconst expectedToken = 'ByteSolv-Visit-2026-X7mP9qL2vN8k';\n\nif (!ticket_id || !engineer_email || token !== expectedToken) {\n  throw new Error('Invalid field visit request link or token.');\n}\nreturn [{json: {ticket_id, engineer_email}}];\n"
+      },
+      "id": "a225dabc-1a4a-4e8b-9ef5-572ff2d7473d",
+      "name": "Validate Visit Request Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tickets"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "ticket_id",
+              "keyValue": "={{ $json.ticket_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "4f1a03b8-f563-493d-9136-8bceecdc6fee",
+      "name": "Get Ticket for Visit Validation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        352
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "nnUcMAUHaYK1bBfQ",
+          "mode": "list",
+          "cachedResultName": "Engineers",
+          "cachedResultUrl": "/projects/XIHVlNEQo0XClFL8/datatables/nnUcMAUHaYK1bBfQ"
+        },
+        "returnAll": true
+      },
+      "id": "56291f9d-9596-4002-94d1-74d6c1d6c693",
+      "name": "Get Engineers for Visit Validation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        352
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $('Validate Visit Request Link').first().json;\nconst tickets = $('Get Ticket for Visit Validation').all().map(x => x.json || {});\nconst engineers = $input.all().map(x => x.json || {});\nconst ticket = tickets.find(t => String(t.ticket_id || '') === input.ticket_id);\nif (!ticket) throw new Error('Ticket not found.');\n\nconst assignedName = String(ticket.assigned_engineer || '').trim().toLowerCase();\nconst engineer = engineers.find(e =>\n  String(e.email || '').trim().toLowerCase() === input.engineer_email &&\n  String(e.engineer_name || '').trim().toLowerCase() === assignedName\n);\nif (!engineer) throw new Error('The email address is not the engineer assigned to this ticket.');\n\nconst company_id = String(ticket.company_id || '').trim();\nconst chat_id = String(ticket.telegram_chat_id || ticket.chat_id || '').trim();\nconst description = String(ticket.description || '').trim();\nif (!company_id || !chat_id) throw new Error('Ticket is missing company_id or telegram_chat_id; WF4 cannot process this visit request.');\n\nreturn [{\n  json: {\n    ticket_id: input.ticket_id,\n    company_id,\n    chat_id,\n    description,\n    engineer_email: input.engineer_email,\n    assigned_engineer: String(engineer.engineer_name || ''),\n    visit_type: 'Corrective',\n    priority: String(ticket.priority || 'Normal'),\n    requested_by: String(engineer.engineer_name || 'Assigned Engineer')\n  }\n}];\n"
+      },
+      "id": "c4417f66-ebad-42e7-ad28-1b662f88469e",
+      "name": "Verify Assigned Engineer & Build WF4 Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ntxhVkwpjmmGuTST",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/ntxhVkwpjmmGuTST",
+          "cachedResultName": "ByteSolv WF4 - Visits & Scheduling"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ba6a118c-b6b2-4844-8e2d-4a963254247f",
+      "name": "Execute WF4 - Contract & Visit Quota",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<html><body style=\"font-family:Arial,sans-serif;padding:40px\"><h2>Field visit request submitted</h2><p>The request has been sent to ByteSolv for contract and visit-quota validation.</p></body></html>",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a7ae87ad-6281-4fe0-a864-9c26d6fff772",
+      "name": "Show Request Submitted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        352
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Field Visit Link - Open Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Build Visit Confirmation Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Visit Confirmation Page": {
+      "main": [
+        [
+          {
+            "node": "Show Confirmation Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Field Visit Link - Confirm Request": {
+      "main": [
+        [
+          {
+            "node": "Validate Visit Request Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Visit Request Link": {
+      "main": [
+        [
+          {
+            "node": "Get Ticket for Visit Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ticket for Visit Validation": {
+      "main": [
+        [
+          {
+            "node": "Get Engineers for Visit Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Engineers for Visit Validation": {
+      "main": [
+        [
+          {
+            "node": "Verify Assigned Engineer & Build WF4 Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Assigned Engineer & Build WF4 Input": {
+      "main": [
+        [
+          {
+            "node": "Execute WF4 - Contract & Visit Quota",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute WF4 - Contract & Visit Quota": {
+      "main": [
+        [
+          {
+            "node": "Show Request Submitted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "a38426e2-8963-48e9-97d9-3c9441d62de7",
+  "meta": {
+    "instanceId": "babe9fd0ca116e0f94efab36fdc53f207b26d580e6f459cb77257aedf816c9aa"
+  },
+  "nodeGroups": [],
+  "id": "CXp4pfE27rXGcQBz",
+  "tags": []
+}
