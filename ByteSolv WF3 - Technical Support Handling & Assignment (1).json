@@ -5,13 +5,13 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "ce66b2b4-c2ee-4811-b596-6993530ae8a0",
+      "id": "186bdaad-cab1-4e70-90d9-d7658c92001d",
       "name": "WF3 Trigger - From WF2 or WF1",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        1504,
-        128
+        2112,
+        416
       ],
       "alwaysOutputData": true
     },
@@ -19,13 +19,13 @@
       "parameters": {
         "jsCode": "const s = $input.first()?.json ?? {};\n\nconst ticket_id = String(s.ticket_id ?? '').trim();\nconst company_id = String(s.company_id ?? '').trim();\n\nconst chat_id = String(\n  s.chat_id ?? s.telegram_chat_id ?? ''\n).trim();\n\nconst telegram_chat_id = String(\n  s.telegram_chat_id ?? s.chat_id ?? ''\n).trim();\n\nconst description = String(\n  s.description ?? s.message_text ?? ''\n).trim();\n\nconst missing = [];\n\nif (!ticket_id) missing.push('ticket_id');\nif (!company_id) missing.push('company_id');\nif (!chat_id) missing.push('chat_id');\nif (!description) missing.push('description');\n\nif (missing.length) {\n  throw new Error(\n    `WF3 missing fields: ${missing.join(', ')}`\n  );\n}\n\nreturn [{\n  json: {\n    ...s,\n    ticket_id,\n    company_id,\n    chat_id,\n    telegram_chat_id,\n    description,\n    escalation_reason: String(\n      s.escalation_reason ?? 'Escalated from WF2'\n    )\n  }\n}];"
       },
-      "id": "789ee23f-f74e-4656-a69a-6b3ed35ad3f8",
+      "id": "b9e48ab5-2ce5-44bf-8cb0-074dc8882668",
       "name": "Normalize WF3 Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1728,
-        128
+        2336,
+        416
       ],
       "alwaysOutputData": true
     },
@@ -47,13 +47,13 @@
           ]
         }
       },
-      "id": "75ac3afa-7874-40a4-904a-290ede9ca556",
+      "id": "66ceffca-8ed2-449f-8892-d38ea3b133a8",
       "name": "Get Ticket Details",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1952,
-        128
+        2560,
+        416
       ],
       "alwaysOutputData": true
     },
@@ -70,28 +70,28 @@
         "matchType": "allConditions",
         "returnAll": true
       },
-      "id": "5c7807f2-ccb6-4006-a67a-33a907c75c7b",
+      "id": "4c321d6f-be25-44c9-88a1-de5c9605cc50",
       "name": "Get Engineers",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2176,
-        128
+        2784,
+        416
       ],
       "alwaysOutputData": true,
       "notes": "Import ByteSolv_Engineers_Test.csv into a Data Table named Engineers."
     },
     {
       "parameters": {
-        "jsCode": "const t = $('Normalize WF3 Input').first().json;\nconst ticketRows = $('Get Ticket Details').all().map(x => x.json ?? {});\nconst dbTicket = ticketRows.find(r => String(r.ticket_id ?? '') === String(t.ticket_id)) ?? ticketRows[0] ?? {};\nconst engineers = $input.all().map(x => x.json ?? {});\n\nif (!engineers.length) throw new Error('Engineers table is empty. Import the Engineers CSV first.');\n\nconst category = String(t.category ?? dbTicket.category ?? '').trim();\nconst subcategory = String(t.subcategory ?? dbTicket.subcategory ?? '').trim();\nconst description = String(t.description ?? '').trim();\nconst text = `${category} ${subcategory} ${description}`.toLowerCase();\n\nconst issueRules = [\n  { keys: ['printer','printing','طابعة','الطابعة','طابعه','طباعه','outlook','اوتلوك','أوتلوك','email','e-mail','بريد','ايميل','إيميل','internet','انترنت','إنترنت','النت','wifi','wi-fi','واي فاي','network','شبكة','الشبكة'], specialties: ['it support','network'] },\n  { keys: ['cctv','camera','كاميرا','كاميرات','dvr','nvr','surveillance'], specialties: ['cctv'] },\n  { keys: ['hardware','لابتوب','لاب توب','كمبيوتر','حاسب','motherboard','ram','server','هاردوير'], specialties: ['hardware'] }\n];\n\nlet selected = null;\nfor (const rule of issueRules) {\n  if (rule.keys.some(k => text.includes(k))) {\n    selected = engineers.find(e => {\n      const specialty = String(e.specialty ?? '').toLowerCase();\n      const sub = String(e.subcategory ?? '').toLowerCase();\n      return rule.specialties.some(s => specialty.includes(s) || sub.includes(s));\n    });\n    if (selected) break;\n  }\n}\n\nif (!selected) {\n  const labels = `${category} ${subcategory}`.toLowerCase();\n  selected = engineers.find(e => {\n    const specialty = String(e.specialty ?? '').toLowerCase();\n    const sub = String(e.subcategory ?? '').toLowerCase();\n    return (specialty && labels.includes(specialty)) ||\n      (sub && sub.split(',').some(v => labels.includes(v.trim().toLowerCase())));\n  });\n}\nif (!selected) {\n  selected = engineers.find(e => String(e.specialty ?? '').toLowerCase().includes('it support'));\n}\nif (!selected) throw new Error('No matching engineer found. Check Engineers table specialties.');\nconst email = String(selected.email ?? '').trim();\nif (!email || !email.includes('@')) throw new Error(`Missing valid email for ${selected.engineer_name ?? 'selected engineer'}.`);\n\nconst assignedAt = new Date().toISOString();\nreturn [{\n  json: {\n    ...t,\n    category,\n    subcategory,\n    assigned_engineer: String(selected.engineer_name ?? selected.engineer_id ?? ''),\n    engineer_email: email,\n    assigned_at: assignedAt,\n    new_status: 'Assigned',\n    email_subject: `New IT Support Ticket - ${t.ticket_id}`,\n    email_body: `Hello ${selected.engineer_name ?? 'Engineer'},\\n\\nA new support ticket has been assigned to you.\\n\\nTicket ID: ${t.ticket_id}\\nCompany ID: ${t.company_id}\\nCategory: ${category || 'Not specified'}\\nSubcategory: ${subcategory || 'Not specified'}\\nPriority: ${t.priority ?? dbTicket.priority ?? 'Not specified'}\\n\\nProblem Description:\\n${description}\\n\\nEscalation Reason:\\n${t.escalation_reason ?? 'Escalated from WF2'}\\n\\nPlease review and follow up.\\n\\nByteSolv IT Support`,\n    event_id: `EVT-${Date.now()}`,\n    event_type: 'Ticket Assigned',\n    old_value: String(dbTicket.status ?? 'Escalated'),\n    new_value: 'Assigned',\n    event_description: `Ticket assigned to ${selected.engineer_name ?? selected.engineer_id}; notification email sent to ${email}.`,\n    performed_by: 'WF3 Automation',\n    event_timestamp: assignedAt\n  }\n}];"
+        "jsCode": "\nconst t = $('Normalize WF3 Input').first().json;\n\nconst ticketRows = $('Get Ticket Details').all().map(x => x.json ?? {});\nconst dbTicket =\n  ticketRows.find(r => String(r.ticket_id ?? '') === String(t.ticket_id)) ??\n  ticketRows[0] ??\n  {};\n\nconst engineers = $input.all().map(x => x.json ?? {});\n\nif (!engineers.length) {\n  throw new Error('Engineers table is empty. Import the Engineers CSV first.');\n}\n\nconst category = String(t.category ?? dbTicket.category ?? '').trim();\nconst subcategory = String(t.subcategory ?? dbTicket.subcategory ?? '').trim();\nconst description = String(t.description ?? '').trim();\n\nconst text = (category + ' ' + subcategory + ' ' + description).toLowerCase();\n\nconst issueRules = [\n  {\n    keys: [\n      'printer', 'printing', 'طابعة', 'الطابعة', 'طابعه', 'طباعه',\n      'outlook', 'اوتلوك', 'أوتلوك', 'email', 'e-mail', 'بريد',\n      'ايميل', 'إيميل', 'internet', 'انترنت', 'إنترنت', 'النت',\n      'wifi', 'wi-fi', 'واي فاي', 'network', 'شبكة', 'الشبكة'\n    ],\n    specialties: ['it support', 'network']\n  },\n  {\n    keys: [\n      'cctv', 'camera', 'كاميرا', 'كاميرات', 'dvr', 'nvr', 'surveillance'\n    ],\n    specialties: ['cctv']\n  },\n  {\n    keys: [\n      'hardware', 'لابتوب', 'لاب توب', 'كمبيوتر', 'حاسب',\n      'motherboard', 'ram', 'server', 'هاردوير'\n    ],\n    specialties: ['hardware']\n  }\n];\n\nlet selected = null;\n\nfor (const rule of issueRules) {\n  if (rule.keys.some(k => text.includes(k))) {\n    selected = engineers.find(e => {\n      const specialty = String(e.specialty ?? '').toLowerCase();\n      const sub = String(e.subcategory ?? '').toLowerCase();\n\n      return rule.specialties.some(\n        s => specialty.includes(s) || sub.includes(s)\n      );\n    });\n\n    if (selected) break;\n  }\n}\n\nif (!selected) {\n  const labels = (category + ' ' + subcategory).toLowerCase();\n\n  selected = engineers.find(e => {\n    const specialty = String(e.specialty ?? '').toLowerCase();\n    const sub = String(e.subcategory ?? '').toLowerCase();\n\n    return (\n      (specialty && labels.includes(specialty)) ||\n      (sub && sub.split(',').some(\n        v => labels.includes(v.trim().toLowerCase())\n      ))\n    );\n  });\n}\n\nif (!selected) {\n  selected = engineers.find(e =>\n    String(e.specialty ?? '').toLowerCase().includes('it support')\n  );\n}\n\nif (!selected) {\n  throw new Error(\n    'No matching engineer found. Check Engineers table specialties.'\n  );\n}\n\nconst email = String(selected.email ?? '').trim();\n\nif (!email || !email.includes('@')) {\n  throw new Error(\n    `Missing valid email for ${selected.engineer_name ?? 'selected engineer'}.`\n  );\n}\n\nconst assignedAt = new Date().toISOString();\n\nreturn [\n  {\n    json: {\n      ...t,\n\n      category,\n      subcategory,\n\n      assigned_engineer: String(\n        selected.engineer_name ?? selected.engineer_id ?? ''\n      ),\n\n      engineer_email: email,\n      assigned_at: assignedAt,\n      new_status: 'Assigned',\n\n      email_subject: `New IT Support Ticket - ${t.ticket_id}`,\n\n      email_body: (() => {\n        const esc = (value) =>\n          String(value ?? '').replace(/[&<>\"]/g, ch => ({\n            '&': '&amp;',\n            '<': '&lt;',\n            '>': '&gt;',\n            '\"': '&quot;'\n          }[ch]));\n\n        const baseUrl =\n          'https://techzone.rooyai.com/webhook/bytesolv-field-visit-request';\n\n        // Replace this placeholder with a NEW shared secret.\n        // Use the same secret in the Webhook validation node.\n       const sharedSecret = 'ByteSolv-Visit-2026-X7mP9qL2vN8k';\n\n        const visitUrl =\n          `${baseUrl}?ticket_id=${encodeURIComponent(t.ticket_id)}` +\n          `&engineer_email=${encodeURIComponent(email)}` +\n          `&token=${encodeURIComponent(sharedSecret)}`;\n\n        return `\n          <div style=\"font-family:Arial,sans-serif;line-height:1.6;color:#222;max-width:680px\">\n            <p>Hello ${esc(selected.engineer_name ?? 'Engineer')},</p>\n\n            <p>A new support ticket has been assigned to you.</p>\n\n            <table style=\"border-collapse:collapse;width:100%\">\n              <tr>\n                <td style=\"padding:6px;border:1px solid #ddd\"><b>Ticket ID</b></td>\n                <td style=\"padding:6px;border:1px solid #ddd\">${esc(t.ticket_id)}</td>\n              </tr>\n              <tr>\n                <td style=\"padding:6px;border:1px solid #ddd\"><b>Company ID</b></td>\n                <td style=\"padding:6px;border:1px solid #ddd\">${esc(t.company_id)}</td>\n              </tr>\n              <tr>\n                <td style=\"padding:6px;border:1px solid #ddd\"><b>Category</b></td>\n                <td style=\"padding:6px;border:1px solid #ddd\">${esc(category || 'Not specified')}</td>\n              </tr>\n              <tr>\n                <td style=\"padding:6px;border:1px solid #ddd\"><b>Subcategory</b></td>\n                <td style=\"padding:6px;border:1px solid #ddd\">${esc(subcategory || 'Not specified')}</td>\n              </tr>\n              <tr>\n                <td style=\"padding:6px;border:1px solid #ddd\"><b>Priority</b></td>\n                <td style=\"padding:6px;border:1px solid #ddd\">${esc(t.priority ?? dbTicket.priority ?? 'Not specified')}</td>\n              </tr>\n            </table>\n\n            <p>\n              <b>Problem Description:</b><br>\n              ${esc(description).replace(/\\n/g, '<br>')}\n            </p>\n\n            <p>\n              <b>Escalation Reason:</b><br>\n              ${esc(t.escalation_reason ?? 'Escalated from WF2')}\n            </p>\n\n            <p>\n              Please review the ticket. If an on-site visit is required,\n              use the button below.\n            </p>\n\n            <p style=\"margin:24px 0\">\n              <a\n                href=\"${visitUrl}\"\n                style=\"display:inline-block;background:#1769aa;color:#fff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold\"\n              >\n                Request Field Visit\n              </a>\n            </p>\n\n            <p>ByteSolv IT Support</p>\n          </div>\n        `;\n      })(),\n\n      event_id: `EVT-${Date.now()}`,\n      event_type: 'Ticket Assigned',\n\n      old_value: String(dbTicket.status ?? 'Escalated'),\n      new_value: 'Assigned',\n\n      event_description:\n        `Ticket assigned to ${selected.engineer_name ?? selected.engineer_id}; notification email sent to ${email}.`,\n\n      performed_by: 'WF3 Automation',\n      event_timestamp: assignedAt\n    }\n  }\n];\n"
       },
-      "id": "961a8c3f-7ef9-4910-ae7a-f352c741fa27",
+      "id": "2a7a82eb-6d9b-4ab5-b41e-ff47c895dcb1",
       "name": "Select Engineer & Prepare Email",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2400,
-        128
+        3008,
+        416
       ],
       "notes": "Selects Gehad Hashem for printer, internet and Outlook; Mina for CCTV; Sara for hardware. Uses Engineers table."
     },
@@ -383,13 +383,13 @@
           "dryRun": false
         }
       },
-      "id": "e18f5f8c-79dc-44c8-b861-a64e9312dd34",
+      "id": "89663746-c394-4884-b9ae-8b5b472f0324",
       "name": "Update Ticket Assignment",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2848,
-        128
+        3456,
+        416
       ],
       "alwaysOutputData": true
     },
@@ -397,13 +397,13 @@
       "parameters": {
         "jsCode": "const s = $('Select Engineer & Prepare Email').first().json;\nreturn [{ json: {\n  event_id: s.event_id,\n  ticket_id: s.ticket_id,\n  company_id: s.company_id,\n  event_type: s.event_type,\n  old_value: s.old_value,\n  new_value: s.new_value,\n  event_description: s.event_description,\n  performed_by: s.performed_by,\n  event_timestamp: s.event_timestamp\n}}];"
       },
-      "id": "6720e78e-c1b6-4cba-a975-d72a26058d1d",
+      "id": "d1cd16db-edfe-4714-8e3a-6e02dbcd159b",
       "name": "Prepare Ticket Event",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3072,
-        128
+        3680,
+        416
       ]
     },
     {
@@ -514,32 +514,31 @@
         },
         "options": {}
       },
-      "id": "037cfa70-572e-4a17-bd41-3c2fe4e4528d",
+      "id": "d0c688e0-6059-4943-be84-1cfa096ef2f9",
       "name": "Insert Ticket Event",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        3296,
-        128
+        3904,
+        416
       ]
     },
     {
       "parameters": {
         "sendTo": "={{ $json.engineer_email }}",
         "subject": "={{ $json.email_subject }}",
-        "emailType": "text",
         "message": "={{ $json.email_body }}",
         "options": {}
       },
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        2624,
-        128
+        3232,
+        416
       ],
-      "id": "b41b233b-a3ab-4b83-bf2d-58cd9282f3b0",
+      "id": "e7687d13-91dd-46e5-9bc2-6c82fd797992",
       "name": "Send a message",
-      "webhookId": "e50e402f-48f2-4f2a-8940-ea90209d226e",
+      "webhookId": "10fe3f5f-0a93-43fc-80fb-b15e2bb1b264",
       "alwaysOutputData": true,
       "credentials": {
         "gmailOAuth2": {
@@ -646,7 +645,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "b0d7eaec-f7be-4b5e-96ad-a9105550f0d1",
+  "versionId": "5b1275ab-2b86-46f3-bd58-754e1c3bc430",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "babe9fd0ca116e0f94efab36fdc53f207b26d580e6f459cb77257aedf816c9aa"
